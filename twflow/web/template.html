@@ -630,7 +630,7 @@ function qTip(i) {
 }
 function quad() {
   const svg = $('#quad'); if (!F || !svg) return;
-  const W = svg.clientWidth || 700, H = Math.round(Math.max(340, Math.min(520, W * 0.85))), P = {l: 52, r: 14, t: 14, b: 34};
+  const W = svg.clientWidth || 700, H = Math.round(Math.max(340, Math.min(520, W * 0.85))), P = {l: 52, r: 14, t: 14, b: W < 500 ? 46 : 34};
   if (+svg.getAttribute('height') !== H) svg.setAttribute('height', H);
   const pts = qPts();
   const all = idx().map(i => F.q.map(d => d[i])).flat();
@@ -649,7 +649,7 @@ function quad() {
   h += `<line x1="${P.l}" x2="${W - P.r}" y1="${cy0}" y2="${cy0}" stroke="var(--rule)"/><line x1="${cx0}" x2="${cx0}" y1="${P.t}" y2="${H - P.b}" stroke="var(--rule)"/>`;
   const tk = (vals, lo, hi, S, F, gap, put) => { const ok = vals.filter(v => { const u = sl(v, S); return u >= lo && u <= hi; }); let last = null;
     [ok.filter(v => v >= 0), ok.filter(v => v < 0).reverse()].forEach((side, k) => { last = k ? F(0) : null; side.forEach(v => { const c = F(v); if (last == null || Math.abs(c - last) >= gap) { put(v, c); last = c; } }); }); };
-  tk([-1000, -500, -200, -50, -10, -2, 0, 2, 10, 50, 200, 500, 1000], x0, x1, SLX, X, W < 500 ? 36 : 28, (v, c) => h += `<text x="${c}" y="${H - 12}" text-anchor="middle">${v > 0 ? '+' : ''}${v}</text>`);
+  tk([-1000, -500, -200, -50, -10, -2, 0, 2, 10, 50, 200, 500, 1000], x0, x1, SLX, X, W < 500 ? 36 : 28, (v, c) => h += `<text x="${c}" y="${H - P.b + 22}" text-anchor="middle">${v > 0 ? '+' : ''}${v}</text>`);
   tk([-50, -20, -10, -5, -2, -1, -0.5, -0.2, 0, 0.2, 0.5, 1, 2, 5, 10, 20, 50], y0, y1, SLY, Y, 15, (v, c) => h += `<text x="${P.l - 6}" y="${c + 4}" text-anchor="end">${v > 0 ? '+' : ''}${v}</text>`);
   h += `<text x="${W - P.r}" y="${H}" text-anchor="end">近 5 日法人累計買賣超（億）→</text><text x="${P.l - 44}" y="${P.t - 2}">日均變化（億）</text>`;
   [[W - P.r - 6, P.t + 16, 'end', 0], [W - P.r - 6, H - P.b - 8, 'end', 1], [P.l + 6, P.t + 16, 'start', 2], [P.l + 6, H - P.b - 8, 'start', 3]].forEach(a => h += `<text class="ql" style="--qc:${QC[a[3]]}" x="${a[0]}" y="${a[1]}" text-anchor="${a[2]}">${QN[a[3]]}</text>`);
@@ -716,11 +716,11 @@ function quadBind() {
   if (window._qplay) { clearInterval(window._qplay); window._qplay = null; }
   const zoom = (k, fx = .5, fy = .5) => { const v = QS.view; if (!v) return; const cx = v[0] + (v[1] - v[0]) * fx, cy = v[3] - (v[3] - v[2]) * fy;
     QS.view = [cx - (cx - v[0]) * k, cx + (v[1] - cx) * k, cy - (cy - v[2]) * k, cy + (v[3] - cy) * k]; quad(); };
-  svg.onwheel = e => { e.preventDefault(); const b = svg.getBoundingClientRect(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, (e.clientX - b.left - 52) / (b.width - 66), (e.clientY - b.top - 14) / (b.height - 48)); };
+  svg.onwheel = e => { e.preventDefault(); const b = svg.getBoundingClientRect(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, (e.clientX - b.left - 52) / (b.width - 66), (e.clientY - b.top - 14) / (b.height - (b.width < 500 ? 60 : 48))); };
   let drag = null;
   svg.onpointerdown = e => { QS.moved = false; if (e.pointerType === 'touch' && !(svg.classList && svg.classList.contains('lock'))) { drag = null; return; } drag = {x: e.clientX, y: e.clientY, v: QS.view.slice()}; };
   svg.onpointermove = e => { if (!drag) return; const b = svg.getBoundingClientRect(), dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) QS.moved = true; if (!QS.moved) return;
-    const v = drag.v, sx = (v[1] - v[0]) / (b.width - 66), sy = (v[3] - v[2]) / (b.height - 48);
+    const v = drag.v, sx = (v[1] - v[0]) / (b.width - 66), sy = (v[3] - v[2]) / (b.height - (b.width < 500 ? 60 : 48));
     QS.view = [v[0] - dx * sx, v[1] - dx * sx, v[2] + dy * sy, v[3] + dy * sy]; hideTip(); quad(); };
   const end = () => { drag = null; setTimeout(() => { QS.moved = false; }, 0); };
   svg.onpointerup = end; svg.onpointerleave = end;
