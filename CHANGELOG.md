@@ -6,7 +6,7 @@
   - 個股圖（收盤、均線、法人 20 日均價、法人分項買賣超）改讀 `data/stock/代號.json`，點個股時才下載
   - 搜尋改用 `data/names.json`，ETF 也查得到；自選股表格的技術指標讀 `data/tech.json`
   - 頁面上方顯示「每個交易日收盤後自動更新」與網頁產生時間；保留最近 30 天的每日快照（`history/`）
-- 新增 `.github/workflows/update.yml`：週一到週五台北 15:50、17:40、21:00 自動抓資料並發佈；累積資料存在 `data` 分支；可手動觸發
+- 新增 `.github/workflows/update.yml`：週一到週五台北 15:50、17:40、21:00 自動抓資料，網頁放在 `gh-pages` 分支、累積資料存在 `data` 分支；可手動觸發
 - `report.render()` 多一個 `site` 參數；本機 `app.py`、`run.py` 的行為不變
 
 ## 第 0 輪（2026/12/13）功能拆解與差距分析

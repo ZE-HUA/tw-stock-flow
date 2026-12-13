@@ -11,9 +11,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write   # 把累積的資料存回 data 分支
-  pages: write
-  id-token: write
+  contents: write   # 把累積的資料存回 data 分支、把網頁放到 gh-pages 分支
 
 concurrency:
   group: update-dashboard
@@ -59,16 +57,11 @@ jobs:
             commit -q -m "資料更新到 $(ls data/agg | tail -1 | cut -d. -f1)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: 發佈網頁到 gh-pages 分支（GitHub Pages 從這個分支提供網頁）
+        run: |
+          cd _site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "網頁更新到 $(ls ../data/agg | tail -1 | cut -d. -f1)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
