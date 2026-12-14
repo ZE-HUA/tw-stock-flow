@@ -5,6 +5,7 @@ from pathlib import Path
 from . import pipeline, store
 from .aggregate import is_stock
 from .chips import compute as chips_compute
+from .margin import compute as margin_compute
 from .fetch import IND_NAMES
 from .tech import compute as tech_compute
 
@@ -111,6 +112,11 @@ def dashboard_data():
     except Exception as e:  # 籌碼計算失敗不影響主畫面
         raw["chips"] = None
         print(f"籌碼計算失敗：{e}", flush=True)
+    try:
+        raw["margin"] = margin_compute(loaded[0], loaded[1], _groups_fn(), raw["keys"], is_stock)
+    except Exception as e:  # 融資融券計算失敗不影響主畫面
+        raw["margin"] = None
+        print(f"融資融券計算失敗：{e}", flush=True)
     return raw, tech
 
 

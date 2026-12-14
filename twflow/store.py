@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 RAW = DATA / "raw"
 AGG = DATA / "agg"
+MARGIN = DATA / "margin"   # 融資融券餘額：{代號: [前日融資, 今日融資, 前日融券, 今日融券]}，單位張
 FIELDS = ["market", "code", "name", "close", "pct", "value", "f", "t", "d"]
 
 
@@ -44,3 +45,22 @@ def agg_dates():
 
 def load_agg(ds):
     return json.loads((AGG / f"{ds}.json").read_text(encoding="utf-8"))
+
+
+def save_margin(ds, obj):
+    MARGIN.mkdir(parents=True, exist_ok=True)
+    (MARGIN / f"{ds}.json").write_text(json.dumps(obj, separators=(",", ":")), encoding="utf-8")
+
+
+def load_margin(ds):
+    p = MARGIN / f"{ds}.json"
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def margin_dates():
+    return sorted(p.stem for p in MARGIN.glob("*.json")) if MARGIN.exists() else []

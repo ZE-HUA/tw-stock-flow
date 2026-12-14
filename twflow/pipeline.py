@@ -118,7 +118,38 @@ def update(days=65, log=log_noop, now=None):
     st["holidays"] = sorted(holidays)[-200:]
     st["last_update"] = datetime.now().isoformat(timespec="seconds")
     save_state(st)
+    try:
+        update_margin(log=log)
+    except Exception as e:  # 融資融券抓不到不影響其他資料
+        log(f"融資融券更新失敗，下次再試：{e}")
     return added
+
+
+def update_margin(days=25, max_fetch=25, log=log_noop):
+    """補齊最近 days 個交易日的融資融券餘額。交易所約晚上 9 點後才公布，還沒公布的日子下次再抓。"""
+    have = set(store.margin_dates())
+    want = [ds for ds in store.agg_dates()[-days:] if ds not in have]
+    n = 0
+    for ds in reversed(want):          # 由新到舊
+        if n >= max_fetch:
+            break
+        cur = date(int(ds[:4]), int(ds[4:6]), int(ds[6:]))
+        try:
+            tw = fetch.fetch_twse_margin(cur)
+            tp = fetch.fetch_tpex_margin(cur) if tw is not None else None
+        except Exception as e:
+            log(f"{ds} 融資融券抓取失敗：{e}")
+            break
+        n += 1
+        if tw is None or tp is None:
+            log(f"{ds} 融資融券尚未公布，稍後自動補抓")
+            continue
+        merged = dict(tp)
+        merged.update(tw)
+        store.save_margin(ds, merged)
+        log(f"{ds} 融資融券完成：上市 {len(tw)} 檔、上櫃 {len(tp)} 檔")
+    for ds in store.margin_dates()[:-120]:   # 只留最近 120 天
+        (store.MARGIN / f"{ds}.json").unlink()
 
 
 def rebuild(log=log_noop):

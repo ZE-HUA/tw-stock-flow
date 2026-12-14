@@ -69,6 +69,7 @@ dialog::backdrop{background:#0006}
 .dh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--rule)}
 .dh button{font:inherit;border:1px solid var(--rule);background:none;color:var(--ink);border-radius:6px;min-height:40px;padding:0 14px;cursor:pointer}
 .db{padding:12px 18px 18px;max-height:70vh;overflow:auto}
+.mline{margin:6px 0;font-size:calc(14px*var(--fs,1))}
 .heat td{padding:0;border:0;height:22px;min-width:16px}
 .heat td.hn{padding-right:8px;font-size:calc(13px*var(--fs,1));text-align:left;white-space:nowrap}
 .heat th{font-size:calc(11px*var(--fs,1));font-weight:400;color:var(--mute);padding:2px 0;border:0}
@@ -279,7 +280,7 @@ dialog[open]{display:flex;flex-direction:column}.db{flex:1;max-height:none;paddi
   </section>
   <section id="tableSec">
     <h2>族群總表</h2>
-    <p class="lead">點欄位名稱排序，點列看成分股。法人金額跟著上方選的天數加總；「法人連續」是到最新一天為止法人合計連續買超或賣超幾天。<span id="themeEditHint" hidden>點題材後可直接增減成分股；<button class="btn" id="btnNewTheme" style="min-height:32px">新增題材</button></span></p>
+    <p class="lead">點欄位名稱排序，點列看成分股。法人金額跟著上方選的天數加總；「法人連續」是到最新一天為止法人合計連續買超或賣超幾天。<span id="mgNote"></span><span id="themeEditHint" hidden>點題材後可直接增減成分股；<button class="btn" id="btnNewTheme" style="min-height:32px">新增題材</button></span></p>
     <div class="scroll wide"><table id="tbl"></table></div>
   </section>
   <section id="glossSec">
@@ -294,6 +295,8 @@ dialog[open]{display:flex;flex-direction:column}.db{flex:1;max-height:none;paddi
       <dt>個股異常大買／大賣</dt><dd>今天法人買賣超至少 0.3 億、占當天成交值 3% 以上，而且是這檔股票平常的 4 倍以上（或偏離 3 個標準差）。</dd>
       <dt>同買、同賣、對作</dt><dd>同買是外資和投信同一天都買超；同賣是都賣超；對作是一買一賣。</dd>
       <dt>法人 20 日均價</dt><dd>近 20 日法人淨買超的那幾天，用收盤價按股數加權算出的平均成本。股價跌到這附近時，常被拿來觀察法人是否護盤。</dd>
+      <dt>融資、融券</dt><dd>融資是向券商借錢買股票，融資餘額增加通常代表散戶看多加碼；融券是借股票來賣，融券餘額增加代表看空的人變多。單位是張（1 張＝1000 股），交易所約晚上 9 點公布當天資料。</dd>
+      <dt>融資增減金額、券資比</dt><dd>融資增減金額＝融資餘額變化的張數 × 1000 × 收盤價，是本頁用收盤價估算的金額，和交易所用買進成本計算的融資金額不完全相同。券資比＝融券餘額 ÷ 融資餘額，越高代表空方力量相對越大。</dd>
       <dt>量比、爆量</dt><dd>今天成交值 ÷ 前 20 日平均成交值，2 倍以上稱為爆量。</dd>
       <dt>市場情緒</dt><dd>本頁自訂的 0 到 100 分，越高越恐慌：漲跌家數占 40%、加權指數漲跌占 30%、外資買賣超相對平常占 20%、站上月線比例占 10%。</dd>
       <dt>成交值占比變化</dt><dd>族群成交值占全市場的比重，跟前 20 個交易日相比多了或少了幾個百分點，用來看人氣往哪裡移動。</dd>
@@ -550,15 +553,16 @@ function market() {
   lineChart($('#cInst'), D.mk.map(m => m[3] + m[4]), {bar: 1, color: v => v >= 0 ? 'var(--up)' : 'var(--dn)', tip: i => `外資 ${sg(D.mk[i][3], 1)} 億<br>投信 ${sg(D.mk[i][4], 1)} 億<br>自營 ${sg(D.mk[i][5], 1)} 億`});
 }
 let sortCol = 1, sortDir = -1;
-const COLS = [['族群', null], ['占比變化 pp', 1], ['占比 %', 0], ['日均成交 億', 9], ['量能比', 2], ['漲跌幅 %', 3], ['漲/跌', null], ['外資 億', 4], ['投信 億', 5], ['自營 億', 6], ['法人合計 億', 'n'], ['法人連續', 's'], ['技術', null], ['站上月線 %', 't0'], ['RSI', 't6']];
+const COLS = [['族群', null], ['占比變化 pp', 1], ['占比 %', 0], ['日均成交 億', 9], ['量能比', 2], ['漲跌幅 %', 3], ['漲/跌', null], ['外資 億', 4], ['投信 億', 5], ['自營 億', 6], ['法人合計 億', 'n'], ['法人連續', 's'], ['融資增減 億', 'm'], ['技術', null], ['站上月線 %', 't0'], ['RSI', 't6']];
 const gSum = r => (r[4] || 0) + (r[5] || 0) + (r[6] || 0), gSt = i => F && F.ins[i] ? F.ins[i].st : null;
 function stTag(st) { return st ? `<span class="${st > 0 ? 'up' : 'dn'}">${st > 0 ? '連買' : '連賣'} ${Math.abs(st)} 天</span>` : '—'; }
 function table() {
+  if ($('#mgNote')) $('#mgNote').textContent = MG ? `「融資增減」以收盤價換算成金額，跟著天數加總，資料到 ${dstr(MG.asof)}（融資融券約晚上 9 點公布）。` : '融資融券資料還沒抓到，下次更新後會出現。';
   const g = D.win[win].g, ii = idx().filter(i => g[i][9] > 0);
-  const c = COLS[sortCol][1], T = TG(), val = (i) => c === 'n' ? gSum(g[i]) : c === 's' ? gSt(i) : typeof c === 'string' ? (T && T[i] ? T[i][+c.slice(1)] : null) : g[i][c]; ii.sort((a, b) => sortDir * ((val(a) ?? -1e9) - (val(b) ?? -1e9)));
+  const c = COLS[sortCol][1], T = TG(), val = (i) => c === 'n' ? gSum(g[i]) : c === 's' ? gSt(i) : c === 'm' ? mgSum(i, +win) : typeof c === 'string' ? (T && T[i] ? T[i][+c.slice(1)] : null) : g[i][c]; ii.sort((a, b) => sortDir * ((val(a) ?? -1e9) - (val(b) ?? -1e9)));
   const head = '<thead><tr>' + COLS.map((cl, j) => `<th>${cl[1] == null ? cl[0] : `<button data-c="${j}">${cl[0]}${j === sortCol ? (sortDir < 0 ? ' ▼' : ' ▲') : ''}</button>`}</th>`).join('') + '</tr></thead>';
   const body = ii.map(i => { const r = g[i], T = TG(), grp = kind === 'T' && D.meta[nm(D.keys[i])] ? D.meta[nm(D.keys[i])].group : '';
-    return `<tr data-i="${i}"><td>${esc(nm(D.keys[i]))} <span class="tag">${esc(grp)}</span></td><td class="${cls(r[1])}">${sg(r[1])}</td><td>${fmt(r[0])}</td><td>${fmt(r[9], 1)}</td><td>${r[2] == null ? '—' : fmt(r[2])}</td><td class="${cls(r[3])}">${sg(r[3])}</td><td><span class="up">${r[7]}</span>/<span class="dn">${r[8]}</span></td><td class="${cls(r[4])}">${sg(r[4], 1)}</td><td class="${cls(r[5])}">${sg(r[5], 1)}</td><td class="${cls(r[6])}">${sg(r[6], 1)}</td><td class="${cls(gSum(r))}"><b>${sg(gSum(r), 1)}</b></td><td>${stTag(gSt(i))}</td>${T && T[i] ? `<td>${sigHtml(T[i][8])}</td><td>${spark(D.tech.br[i])} ${T[i][0] ?? '—'}</td><td>${T[i][6] ?? '—'}</td>` : '<td></td><td></td><td></td>'}</tr>`; }).join('');
+    return `<tr data-i="${i}"><td>${esc(nm(D.keys[i]))} <span class="tag">${esc(grp)}</span></td><td class="${cls(r[1])}">${sg(r[1])}</td><td>${fmt(r[0])}</td><td>${fmt(r[9], 1)}</td><td>${r[2] == null ? '—' : fmt(r[2])}</td><td class="${cls(r[3])}">${sg(r[3])}</td><td><span class="up">${r[7]}</span>/<span class="dn">${r[8]}</span></td><td class="${cls(r[4])}">${sg(r[4], 1)}</td><td class="${cls(r[5])}">${sg(r[5], 1)}</td><td class="${cls(r[6])}">${sg(r[6], 1)}</td><td class="${cls(gSum(r))}"><b>${sg(gSum(r), 1)}</b></td><td>${stTag(gSt(i))}</td><td class="${cls(mgSum(i, +win))}">${MG ? sg(mgSum(i, +win), 1) : '—'}</td>${T && T[i] ? `<td>${sigHtml(T[i][8])}</td><td>${spark(D.tech.br[i])} ${T[i][0] ?? '—'}</td><td>${T[i][6] ?? '—'}</td>` : '<td></td><td></td><td></td>'}</tr>`; }).join('');
   $('#tbl').innerHTML = head + '<tbody>' + body + '</tbody>';
   $('#tbl').querySelectorAll('th button').forEach(b => b.onclick = () => { const j = +b.dataset.c; if (j === sortCol) sortDir = -sortDir; else { sortCol = j; sortDir = -1; } table(); });
   $('#tbl').querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => openGroup(+tr.dataset.i));
@@ -571,6 +575,7 @@ function openGroup(i, gw) {
   $('#dlgT').textContent = name + '・成分股（' + dstr(D.asof) + '）';
   const g = D.win[win].g[i];
   let h = `<p class="tag" style="margin-top:0">${WN[win]}占比 ${fmt(g[0])}%（${sg(g[1])} pp）・漲跌幅 ${sg(g[3])}%・外資 ${sg(g[4], 1)} 億・投信 ${sg(g[5], 1)} 億${techTip(i).replace(/<br>/g, '・')}</p>`;
+  if (MG && MG.g && MG.g[i]) { const m1 = mgSum(i, 1), m5 = mgSum(i, 5); h += `<p class="tag" style="margin:4px 0">融資增減（${md(MG.asof)}，以收盤價估算）：當日 <span class="${cls(m1)}">${sg(m1, 2)} 億</span>・近 5 日 <span class="${cls(m5)}">${sg(m5, 2)} 億</span></p>`; }
   h += groupFlowLine(i);
   if (F) h += `<p style="margin:8px 0"><button class="btn sm" id="gPick">${QS.pick.has(k) ? '從象限比較移除' : '加入象限比較'}</button></p>`;
   const codes = CH ? (k[0] === 'T' ? ((D.meta[name] || {}).codes || []).filter(c => CH.s[c]) : Object.keys(CH.s).filter(c => CH.s[c][19] === name)) : null;
@@ -603,7 +608,15 @@ function setSeg(id, v) { document.querySelectorAll(id + ' button').forEach(b => 
 document.querySelectorAll('#segKind button').forEach(b => b.onclick = () => { kind = b.dataset.v; render(); });
 document.querySelectorAll('#segWin button').forEach(b => b.onclick = () => { win = b.dataset.v; render(); });
 // ===== 法人資金象限、盤後重點、錢流去哪 =====
-const F = D.flow, CH = D.chips;
+const F = D.flow, CH = D.chips, MG = D.margin;
+// 融資融券：個股一行說明（單位張）。MG.s[代號] = [融資餘額, 融資增減, 融券餘額, 融券增減, 券資比 %, 近 5 日融資增減, 融資增減金額 億]
+function marginHtml(code) {
+  const m = MG && MG.s && MG.s[code]; if (!m) return '';
+  const z = x => x == null ? '—' : sg(x, 0);
+  return `<p class="mline"><span class="tag">融資融券（${md(MG.asof)}）</span> 融資 ${fmt(m[0], 0)} 張（<span class="${cls(m[1])}">${z(m[1])}</span>${m[5] == null ? '' : `，近 5 日 <span class="${cls(m[5])}">${z(m[5])}</span>`}）・融券 ${fmt(m[2], 0)} 張（<span class="${cls(m[3])}">${z(m[3])}</span>）・券資比 ${m[4] == null ? '—' : fmt(m[4], 1) + '%'}</p>`;
+}
+window.marginHtml = marginHtml;
+const mgSum = (i, w) => { if (!MG || !MG.g || !MG.g[i]) return null; const r = MG.g[i]; return r.slice(-w).reduce((a, b) => a + b, 0); };
 const PC = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--up)', 'var(--dn)', '#9b59b6', '#c0a000', 'var(--slate)'];
 const QN = ['加速流入', '流入放緩', '流出趨緩', '加速流出'], QC = ['var(--up)', 'var(--s2)', 'var(--slate)', 'var(--dn)'];
 const qOf = p => p[0] >= 0 ? (p[1] >= 0 ? 0 : 1) : (p[1] >= 0 ? 2 : 3);
@@ -768,7 +781,10 @@ function recap() {
     if (top != null && S[top].t > 0) parts.push(`法人最捧場的是 ${nmB(top)}（<span class="up">${sg(S[top].t, 1)} 億</span>）`);
     if (bot != null && S[bot].t < 0) parts.push(`賣最多的是 ${nmB(bot)}（<span class="dn">${sg(S[bot].t, 1)} 億</span>）`);
     if ((F.hist || 20) > 5) parts.push(`${qc[0]} 個族群在加速流入、${qc[3]} 個在加速流出`);
-    $('#recapSum').innerHTML = parts.join('；') + '。' + (ct.length ? ` 大盤下跌時仍有 ${ct.length} 個族群被法人逆勢買超。` : '');
+    let mgs = '';
+    if (MG && MG.mk && MG.mk.length) { const k = MG.mk[MG.mk.length - 1];
+      mgs = ` ${md(MG.asof)} 融資餘額${k[1] >= 0 ? '增加' : '減少'} <span class="${cls(k[1])}">${fmt(Math.abs(k[1]), 1)} 億</span>（以收盤價估算），融券${k[3] >= 0 ? '增加' : '減少'} ${fmt(Math.abs(k[3]), 0)} 張。`; }
+    $('#recapSum').innerHTML = parts.join('；') + '。' + (ct.length ? ` 大盤下跌時仍有 ${ct.length} 個族群被法人逆勢買超。` : '') + mgs;
     $('#recapSum').querySelectorAll('b[data-i]').forEach(b => b.onclick = () => openGroup(+b.dataset.i)); }
   $('#recapLead').textContent = `${dstr(F.instAsof || D.asof)} 收盤後，依三大法人買賣超自動整理（${kind === 'T' ? '題材族群' : '官方產業'}）。`;
   let sh = '';
@@ -790,7 +806,7 @@ function stockCard(code) {
   $('#dlgB').innerHTML = `<div class="kpis" style="border:0">${[['收盤', fmt(v[2]), `<span class="${cls(v[3])}">${sg(v[3])}%</span>`], ['今日法人', `<span class="${cls(v[5])}">${sg(v[5], 2)}</span> 億`, `外資 ${sg(v[6], 2)}・投信 ${sg(v[7], 2)}・自營 ${sg(v[8], 2)}`],
     ['近 5 日法人', `<span class="${cls(v[9])}">${sg(v[9], 2)}</span> 億`, `外資 ${sg(v[10], 2)}・投信 ${sg(v[11], 2)}`], ['力道', v[15] == null ? '—' : fmt(v[15], 1) + ' 倍', '今天買賣超是平常的幾倍'],
     ['法人 20 日均價', v[17] == null ? '—' : fmt(v[17]), v[17] && v[2] ? `收盤${v[2] >= v[17] ? '高' : '低'}於均價 ${fmt(Math.abs(v[2] / v[17] - 1) * 100, 1)}%` : ''], ['量比', v[18] == null ? '—' : fmt(v[18], 1) + ' 倍', v[18] >= 2 ? '<span class="up">爆量</span>' : '今天成交值÷近 20 日均量']]
-    .map(k => `<div class="kpi"><div class="k">${k[0]}</div><div class="v" style="font-size:calc(22px*var(--fs,1))">${k[1]}</div><div class="c">${k[2]}</div></div>`).join('')}</div><p>${[st(v[12], '外資'), st(v[13], '投信'), st(v[14], '三大法人')].filter(Boolean).join('・') || '法人沒有連續買賣'}</p>`;
+    .map(k => `<div class="kpi"><div class="k">${k[0]}</div><div class="v" style="font-size:calc(22px*var(--fs,1))">${k[1]}</div><div class="c">${k[2]}</div></div>`).join('')}</div><p>${[st(v[12], '外資'), st(v[13], '投信'), st(v[14], '三大法人')].filter(Boolean).join('・') || '法人沒有連續買賣'}</p>${marginHtml(code)}`;
   { const hv = CH.h && CH.h[code], hd = CH.hdates || [];
     if (hv && hv.length > 1) { const n = hv.length, W = 600, H = 96, mid = 44, vv = hv.map(x => x == null ? 0 : x / 100), mx = Math.max(0.01, ...vv.map(Math.abs)), bw = W / n, sum = vv.reduce((a, b) => a + b, 0);
       $('#dlgB').innerHTML += `<div class="gbars"><div class="tag">近 ${n} 個交易日法人買賣超（億）・合計 <span class="${cls(sum)}">${sg(sum, 2)}</span></div><svg viewBox="0 0 ${W} ${H}" style="height:auto;max-height:110px" role="img" aria-label="近 ${n} 日法人買賣超柱狀圖"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--rule)"/>` +
@@ -1150,7 +1166,7 @@ async function openStock(code) {
   $('#sdInfo').innerHTML = `收盤 ${f2(d.close[last])}（<span class="${cl(d.pct[last])}">${s2(d.pct[last])}%</span>）・產業：${esc(d.industry)}・題材：${esc(d.themes.join('、') || '無')}${t ? `・月線乖離 ${s2(t[0], 1)}%・RSI ${t[1] ?? '—'} ${techLab(t)}` : ''}`;
   const sd = $('#sdlg'); if (sd.showModal) sd.showModal(); else sd.setAttribute('open', '');
   const cv = window.TFD && window.TFD.chips && window.TFD.chips.s[code];
-  $('#sdChip').innerHTML = cv ? chipLine(cv) : '';
+  $('#sdChip').innerHTML = (cv ? chipLine(cv) : '') + (window.marginHtml ? window.marginHtml(code) : '');
   const m5 = maS(d.close, 5), m20 = maS(d.close, 20), m60 = maS(d.close, 60);
   const cost = cv && cv[17] ? d.dates.map((_, i) => i >= d.dates.length - 20 ? cv[17] : null) : null;
   chart($('#sdPx'), d.dates, [{v: m60, c: 'var(--s3)'}, {v: m20, c: 'var(--s2)'}, {v: m5, c: 'var(--s1)'}, ...(cost ? [{v: cost, c: 'var(--up)', w: 1.5, dash: 1}] : []), {v: d.close, c: 'var(--ink)', w: 2}], {tip: i => `收盤 ${f2(d.close[i])}（${s2(d.pct[i])}%）<br>5 日線 ${f2(m5[i])}・20 日線 ${f2(m20[i])}・60 日線 ${f2(m60[i])}${cost && cost[i] ? '<br>法人 20 日均價 ' + f2(cost[i]) : ''}<br>成交值 ${f2(d.value[i])} 億`});

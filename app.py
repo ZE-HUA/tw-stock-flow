@@ -30,7 +30,7 @@ from twflow.fetch import IND_NAMES
 
 PORT = 8765
 AUTO_START = (15, 40)   # 每個交易日幾點開始自動抓
-AUTO_END = 21           # 幾點後當天不再嘗試
+AUTO_END = 23           # 幾點後當天不再嘗試（融資融券約 21 點後公布，所以抓到 23 點）
 RETRY_MIN = 30          # 當天資料不完整時，每幾分鐘重試
 
 # pythonw（背景執行）沒有主控台，避免任何輸出出錯
@@ -103,9 +103,12 @@ def need_today(now):
     if not dates or dates[-1] != ds:
         return True
     try:
-        return not store.load_agg(ds).get("inst_ok", True)
+        if not store.load_agg(ds).get("inst_ok", True):
+            return True
     except Exception:
         return True
+    # 行情與法人都齊了；晚上 9 點後再補當天的融資融券
+    return now.hour >= 21 and ds not in store.margin_dates()
 
 
 def scheduler():

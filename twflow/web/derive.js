@@ -31,6 +31,7 @@ function derive(RAW) {
   out.heat = K.map((k, ki) => RAW.dates.slice(h0).map((_, j) => { const i = h0 + j, m = RAW.mk[i][0]; return m ? r2(gv(i, ki, 0) / m * 100) : 0; }));
   out.heatRet = K.map((k, ki) => RAW.dates.slice(h0).map((_, j) => { const i = h0 + j, c = gv(i, ki, 1); return c ? r2(gv(i, ki, 2) / c) : null; }));
   out.chips = RAW.chips || null;
+  out.margin = RAW.margin || null;
   out.sample = !!RAW.sample;
   out.flow = deriveFlow(RAW);
   return out;

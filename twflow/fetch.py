@@ -130,3 +130,89 @@ def fetch_tpex_day(d: date):
         rows.append({"market": "上櫃", "code": code, "name": r[1].strip(), "close": close, "pct": pct,
                      "value": _nz(num(r[8])), "f": f * px, "t": t * px, "d": dl * px})
     return rows, bool(inst)
+
+
+# ---- 融資融券（信用交易）：單位都是「張」。交易所大約晚上 9 點後才公布當天資料 ----
+
+def _margin_ok(rows, prev_i, buy_i, sell_i, rep_i, today_i, short=False):
+    """用「前日餘額 ± 買賣 − 償還 = 今日餘額」驗證欄位有沒有對錯位置；大部分股票都要對得上才採用。"""
+    good = bad = 0
+    for r in rows:
+        try:
+            p, b, s, rp, t = (num(r[i]) for i in (prev_i, buy_i, sell_i, rep_i, today_i))
+        except IndexError:
+            return False
+        if any(x != x for x in (p, b, s, rp, t)):
+            continue
+        calc = p + s - b - rp if short else p + b - s - rp
+        if abs(calc - t) <= 1:
+            good += 1
+        else:
+            bad += 1
+    return good >= 20 and good >= 4 * bad
+
+
+def _margin_rows(fields, data, cols):
+    """cols：[(前資, 資買, 資賣, 現償, 資餘), (前券, 券買, 券賣, 券償, 券餘)] 的欄位位置。回傳 {代號: [前資, 今資, 前券, 今券]}。"""
+    (mp, mbuy, msell, mrep, mb), (sp, sbuy, ssell, srep, sb) = cols
+    if not _margin_ok(data, mp, mbuy, msell, mrep, mb) or not _margin_ok(data, sp, sbuy, ssell, srep, sb, short=True):
+        raise ValueError(f"融資融券欄位格式和預期不同：{fields}")
+    out = {}
+    for r in data:
+        code = str(r[0]).strip()
+        vals = [num(r[i]) for i in (mp, mb, sp, sb)]
+        if all(v == v for v in vals):
+            out[code] = [int(v) for v in vals]
+    return out
+
+
+def _same_day(v, ds):
+    """回應裡的日期可能是 20261211、2026/12/11 或民國 115/12/11；沒有日期欄位時視為同一天。"""
+    if not v:
+        return True
+    dg = re.sub(r"\D", "", str(v))
+    if len(dg) == 7:
+        dg = str(int(dg[:3]) + 1911) + dg[3:]
+    return dg == ds
+
+
+def fetch_twse_margin(d: date):
+    """上市融資融券餘額。還沒公布或休市回傳 None。"""
+    ds = d.strftime("%Y%m%d")
+    m = get_json(f"https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date={ds}&selectType=ALL&response=json", TWSE_PAUSE)
+    if m.get("stat") != "OK":
+        return None
+    tables = m.get("tables") or [{"fields": m.get("fields"), "data": m.get("data")}]
+    tb = next((t for t in tables if t.get("fields") and str(t["fields"][0]).strip() in ("代號", "股票代號") and t.get("data")), None)
+    if not tb:
+        return None
+    f = [str(x).strip() for x in tb["fields"]]
+    prev = [i for i, x in enumerate(f) if "前日餘額" in x]
+    today = [i for i, x in enumerate(f) if "今日餘額" in x]
+    if len(prev) < 2 or len(today) < 2:
+        raise ValueError(f"上市融資融券欄位格式和預期不同：{f}")
+    # 融資：買進、賣出、現金償還、前日餘額、今日餘額；融券：買進、賣出、現券償還、前日餘額、今日餘額
+    m_cols = (prev[0], prev[0] - 3, prev[0] - 2, prev[0] - 1, today[0])
+    s_cols = (prev[1], prev[1] - 3, prev[1] - 2, prev[1] - 1, today[1])
+    return _margin_rows(f, tb["data"], (m_cols, s_cols))
+
+
+def fetch_tpex_margin(d: date):
+    """上櫃融資融券餘額。還沒公布或休市回傳 None。"""
+    sl = d.strftime("%Y/%m/%d")
+    ds = d.strftime("%Y%m%d")
+    q = get_json(f"https://www.tpex.org.tw/www/zh-tw/margin/balance?date={sl}&response=json", TPEX_PAUSE)
+    tables = q.get("tables") or []
+    tb = next((t for t in tables if t.get("fields") and t.get("data")), None)
+    if not tb or not _same_day(q.get("date"), ds):
+        return None
+    f = [re.sub(r"\(.*?\)|（.*?）", "", str(x)).strip() for x in tb["fields"]]
+
+    def at(*names):
+        for n in names:
+            if n in f:
+                return f.index(n)
+        raise ValueError(f"上櫃融資融券欄位格式和預期不同：{tb['fields']}")
+    m_cols = (at("前資餘額"), at("資買"), at("資賣"), at("現償"), at("資餘額"))
+    s_cols = (at("前券餘額"), at("券買"), at("券賣"), at("券償"), at("券餘額"))
+    return _margin_rows(f, tb["data"], (m_cols, s_cols))
